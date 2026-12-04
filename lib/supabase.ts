@@ -6,8 +6,21 @@ function cleanEnvVar(val: string | undefined): string {
 }
 
 const supabaseUrlRaw = cleanEnvVar(process.env.NEXT_PUBLIC_SUPABASE_URL);
+
+function getValidSupabaseUrl(raw: string): string {
+  if (!raw || !/^https?:\/\//i.test(raw)) {
+    return 'https://placeholder.supabase.co';
+  }
+  try {
+    new URL(raw);
+    return raw;
+  } catch {
+    return 'https://placeholder.supabase.co';
+  }
+}
+
 // Ensure we have a valid absolute URL format for createClient to avoid crash at module evaluation
-const supabaseUrl = supabaseUrlRaw.startsWith('http') ? supabaseUrlRaw : 'https://placeholder.supabase.co';
+const supabaseUrl = getValidSupabaseUrl(supabaseUrlRaw);
 
 const supabaseAnonKey = cleanEnvVar(process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) || 'placeholder-anon-key';
 const supabaseServiceKeyRaw = cleanEnvVar(process.env.SUPABASE_SERVICE_ROLE_KEY);
