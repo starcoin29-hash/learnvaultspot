@@ -2,25 +2,43 @@
 
 import { revalidatePath } from 'next/cache';
 import { db } from '../lib/db';
-import { books, bookCategories, bookImages } from '../db/schema';
-import { eq, and, isNull } from 'drizzle-orm';
+import { books, bookCategories, bookImages, orders } from '../db/schema';
+import { eq, and, isNull, sql } from 'drizzle-orm';
 import { checkAdminSession } from './auth';
 import { bookSchema, BookInput } from '../schemas/books';
 import slugify from 'slugify';
 
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 /**
- * Get all active (non-soft-deleted) books.
+ * Get all active (non-soft-deleted) books along with verified completed order counts.
  */
 export async function getBooks() {
   try {
-    return await db.query.books.findMany({
-      where: isNull(books.deletedAt),
-      with: {
-        category: true,
-        images: true,
-      },
-      orderBy: (b, { desc }) => [desc(b.createdAt)],
-    });
+    const [rows, orderCounts] = await Promise.all([
+      db.query.books.findMany({
+        where: isNull(books.deletedAt),
+        with: {
+          category: true,
+          images: true,
+        },
+        orderBy: (b, { desc }) => [desc(b.createdAt)],
+      }),
+      db
+        .select({
+          bookId: orders.bookId,
+          count: sql<number>`count(*)::int`,
+        })
+        .from(orders)
+        .where(eq(orders.status, 'completed'))
+        .groupBy(orders.bookId),
+    ]);
+
+    const countMap = new Map(orderCounts.map((row) => [row.bookId, Number(row.count)]));
+    return rows.map((book) => ({
+      ...book,
+      completedOrdersCount: countMap.get(book.id) ?? 0,
+    }));
   } catch (error) {
     console.error('Error fetching books:', error);
     return [];
@@ -28,17 +46,38 @@ export async function getBooks() {
 }
 
 /**
- * Get a single book by ID.
+ * Get a single book by ID along with its verified completed order count.
  */
 export async function getBookById(id: string) {
+  if (!UUID_REGEX.test(id)) {
+    return null;
+  }
+
   try {
-    return await db.query.books.findFirst({
-      where: and(eq(books.id, id), isNull(books.deletedAt)),
-      with: {
-        category: true,
-        images: true,
-      },
-    });
+    const [book, countRows] = await Promise.all([
+      db.query.books.findFirst({
+        where: and(eq(books.id, id), isNull(books.deletedAt)),
+        with: {
+          category: true,
+          images: true,
+        },
+      }),
+      db
+        .select({
+          count: sql<number>`count(*)::int`,
+        })
+        .from(orders)
+        .where(and(eq(orders.bookId, id), eq(orders.status, 'completed'))),
+    ]);
+
+    if (!book) {
+      return null;
+    }
+
+    return {
+      ...book,
+      completedOrdersCount: Number(countRows[0]?.count ?? 0),
+    };
   } catch (error) {
     console.error(`Error fetching book with ID ${id}:`, error);
     return null;
@@ -161,6 +200,8 @@ export async function createBook(data: BookInput) {
     revalidatePath('/books');
     revalidatePath(`/books/${newBook.id}`);
     revalidatePath('/admin/dashboard/books');
+    revalidatePath('/sitemap.xml');
+    revalidatePath('/feed.xml');
 
     return { success: true, bookId: newBook.id };
   } catch (error) {
@@ -245,6 +286,8 @@ export async function updateBook(id: string, data: BookInput) {
     revalidatePath('/books');
     revalidatePath(`/books/${id}`);
     revalidatePath('/admin/dashboard/books');
+    revalidatePath('/sitemap.xml');
+    revalidatePath('/feed.xml');
 
     return { success: true };
   } catch (error) {
@@ -278,6 +321,8 @@ export async function deleteBook(id: string) {
     revalidatePath('/books');
     revalidatePath(`/books/${id}`);
     revalidatePath('/admin/dashboard/books');
+    revalidatePath('/sitemap.xml');
+    revalidatePath('/feed.xml');
 
     return { success: true };
   } catch (error) {

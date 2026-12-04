@@ -1,3 +1,5 @@
+import { getSiteUrl } from './utils';
+
 interface PaymentDetails {
   txRef: string;
   amount: number;
@@ -51,7 +53,8 @@ const FLUTTERWAVE_SECRET_KEY = process.env.FLUTTERWAVE_SECRET_KEY || '';
  * Returns the checkout link that the customer should be redirected to.
  */
 export async function initializeFlutterwavePayment(details: PaymentDetails): Promise<string> {
-  const currency = details.currency || 'NGN';
+  const currency = details.currency || 'USD';
+  const siteUrl = getSiteUrl();
   
   try {
     const response = await fetch('https://api.flutterwave.com/v3/payments', {
@@ -70,9 +73,9 @@ export async function initializeFlutterwavePayment(details: PaymentDetails): Pro
           name: details.name,
         },
         customizations: {
-          title: 'Learn Vault Store',
+          title: 'Learn Vault Spot',
           description: `Payment for digital book: "${details.bookTitle}"`,
-          logo: `${process.env.NEXT_PUBLIC_APP_URL}/favicon.ico`,
+          logo: `${siteUrl}/favicon.ico`,
         },
       }),
     });

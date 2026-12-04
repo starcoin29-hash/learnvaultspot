@@ -1,7 +1,7 @@
 import React from 'react';
 import Link from 'next/link';
 import { ChevronRight } from 'lucide-react';
-import { cn } from '../lib/utils';
+import { cn, getSiteUrl } from '../lib/utils';
 
 interface BreadcrumbItem {
   label: string;
@@ -14,7 +14,7 @@ interface BreadcrumbsProps {
 }
 
 export function Breadcrumbs({ items, className }: BreadcrumbsProps) {
-  const siteUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://learnvault.com';
+  const siteUrl = getSiteUrl();
   
   // Construct JSON-LD Schema
   const schemaData = {

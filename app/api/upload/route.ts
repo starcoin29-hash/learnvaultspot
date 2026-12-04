@@ -1,20 +1,42 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { checkAdminSession } from '../../../actions/auth';
 import { optimizeImage } from '../../../utils/image';
-import { supabaseAdmin } from '../../../lib/supabase';
+import {
+  getPrivateBucketName,
+  getPublicBucketName,
+  getPublicMediaUrl,
+  isR2Configured,
+  uploadToR2,
+} from '../../../lib/r2';
 
-// Disable default body parser to handle file streams
 export const dynamic = 'force-dynamic';
+
+function sanitizeFileBase(name: string): string {
+  return name
+    .replace(/\.[^/.]+$/, '')
+    .replace(/[^a-zA-Z0-9_-]/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-|-$/g, '')
+    .slice(0, 80) || 'file';
+}
 
 export async function POST(request: NextRequest) {
   try {
-    // 1. Authenticate that this is the admin
     const isAdmin = await checkAdminSession();
     if (!isAdmin) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    // 2. Parse form data
+    if (!isR2Configured()) {
+      return NextResponse.json(
+        {
+          error:
+            'Cloudflare R2 is not configured. Please add R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, and R2_BUCKET_NAME to your environment variables.',
+        },
+        { status: 500 }
+      );
+    }
+
     const formData = await request.formData();
     const file = formData.get('file') as File | null;
     const type = formData.get('type') as string | null; // "image" or "pdf"
@@ -25,56 +47,42 @@ export async function POST(request: NextRequest) {
 
     const arrayBuffer = await file.arrayBuffer();
     const originalBuffer = Buffer.from(arrayBuffer);
-    const fileName = file.name;
+    const fileName = file.name || 'upload';
 
-    // 3. Process according to type
     if (type === 'pdf' || fileName.toLowerCase().endsWith('.pdf')) {
-      // PDF Upload (goes to private bucket 'books-private')
-      const path = `pdfs/${Date.now()}-${fileName}`;
-      
-      const { data, error } = await supabaseAdmin.storage
-        .from('books-private')
-        .upload(path, originalBuffer, {
-          contentType: 'application/pdf',
-          upsert: true,
-        });
+      const safeName = sanitizeFileBase(fileName);
+      const key = `pdfs/${Date.now()}-${safeName}.pdf`;
 
-      if (error) {
-        console.error('Supabase private PDF upload error:', error);
-        return NextResponse.json({ error: `Upload failed: ${error.message}` }, { status: 500 });
-      }
+      await uploadToR2({
+        bucket: getPrivateBucketName(),
+        key,
+        body: originalBuffer,
+        contentType: 'application/pdf',
+        cacheControl: 'private, no-store',
+      });
 
-      // Return the secure storage path (NOT a public URL)
-      return NextResponse.json({ path: data.path });
-    } else {
-      // Image Upload (goes to public bucket 'media')
-      // Optimize image first
-      const { buffer: optimizedBuffer, mimeType, extension } = await optimizeImage(originalBuffer);
-
-      const baseName = fileName.replace(/\.[^/.]+$/, '').replace(/[^a-zA-Z0-9]/g, '-');
-      const path = `images/${Date.now()}-${baseName}.${extension}`;
-
-      const { data, error } = await supabaseAdmin.storage
-        .from('media')
-        .upload(path, optimizedBuffer, {
-          contentType: mimeType,
-          upsert: true,
-        });
-
-      if (error) {
-        console.error('Supabase public image upload error:', error);
-        return NextResponse.json({ error: `Upload failed: ${error.message}` }, { status: 500 });
-      }
-
-      // Get public URL
-      const { data: publicUrlData } = supabaseAdmin.storage
-        .from('media')
-        .getPublicUrl(data.path);
-
-      return NextResponse.json({ url: publicUrlData.publicUrl });
+      // Return the private R2 object key (NOT a public URL)
+      return NextResponse.json({ path: key });
     }
-  } catch (error: any) {
+
+    // Optimize images to WebP and store in Cloudflare R2 public bucket/prefix
+    const { buffer: optimizedBuffer, mimeType, extension } = await optimizeImage(originalBuffer);
+    const safeName = sanitizeFileBase(fileName);
+    const key = `images/${Date.now()}-${safeName}.${extension}`;
+
+    await uploadToR2({
+      bucket: getPublicBucketName(),
+      key,
+      body: optimizedBuffer,
+      contentType: mimeType,
+      cacheControl: 'public, max-age=31536000, immutable',
+    });
+
+    const url = getPublicMediaUrl(key);
+    return NextResponse.json({ url, key });
+  } catch (error: unknown) {
     console.error('Upload API route error:', error);
-    return NextResponse.json({ error: error.message || 'Server error' }, { status: 500 });
+    const message = error instanceof Error ? error.message : 'Server error';
+    return NextResponse.json({ error: message }, { status: 500 });
   }
 }

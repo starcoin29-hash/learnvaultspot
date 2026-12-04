@@ -1,14 +1,17 @@
 import React from 'react';
 import { notFound } from 'next/navigation';
+import Link from 'next/link';
+import Image from 'next/image';
 import { Metadata } from 'next';
-import { getBookById } from '../../../../actions/books';
+import { getBookById, getBooks } from '../../../../actions/books';
 import { Stars } from '../../../../components/Stars';
 import { Badge } from '../../../../components/Badge';
 import { Breadcrumbs } from '../../../../components/Breadcrumbs';
 import { CheckoutForm } from '../../../../components/CheckoutForm';
 import { BookGallery } from '../../../../components/BookGallery';
-import { generateSEOMetadata, generateBookSchema } from '../../../../lib/seo';
+import { generateSEOMetadata, generateBookSchema, getSiteSeoSettings } from '../../../../lib/seo';
 import { formatDate } from '../../../../utils/date';
+import { formatCurrency, getPurchaseDisplay } from '../../../../lib/utils';
 import { FileText, Globe, Calendar, FolderOpen } from 'lucide-react';
 
 export const dynamic = 'force-dynamic';
@@ -17,55 +20,74 @@ interface Props {
   params: Promise<{ id: string }>;
 }
 
-function getPurchaseDisplay(book: any) {
-  if (book.purchaseCountOverride !== null && book.purchaseCountOverride !== undefined) {
-    return `Purchased by ${book.purchaseCountOverride.toLocaleString()} readers`;
-  }
-  const completedCount = book.orders?.filter((o: any) => o.status === 'completed').length || 0;
-  return `Purchased by ${completedCount.toLocaleString()} readers`;
-}
-
 // 1. Dynamic SEO Metadata Generation
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { id } = await params;
-  const book = await getBookById(id);
+  const [book, seo] = await Promise.all([getBookById(id), getSiteSeoSettings()]);
 
   if (!book) {
     return {
-      title: 'Book Not Found | Learn Vault',
+      title: 'Book Not Found',
+      robots: { index: false, follow: false },
     };
   }
 
+  const trimmedDesc =
+    book.description.length > 155
+      ? `${book.description.slice(0, 152).trim()}...`
+      : book.description;
+
   return generateSEOMetadata({
-    title: book.title,
-    description: book.description.substring(0, 155) + '...',
+    title: `${book.title} by ${book.author}`,
+    description: trimmedDesc,
     image: book.coverImage,
     slug: `/books/${book.id}`,
     type: 'book',
+    keywords: [
+      book.title,
+      book.author,
+      book.category?.name || 'Ebook',
+      `${book.title} ebook`,
+      `${book.title} PDF`,
+      seo.siteName,
+    ],
+    siteSettings: seo,
   });
 }
 
 export default async function BookDetailPage({ params }: Props) {
   const { id } = await params;
-  const book = await getBookById(id);
+  const [book, allBooks, seo] = await Promise.all([
+    getBookById(id),
+    getBooks(),
+    getSiteSeoSettings(),
+  ]);
 
   if (!book) {
     notFound();
   }
 
   const finalPrice = book.discountPrice ? parseFloat(book.discountPrice) : parseFloat(book.price);
-  
-  // Construct Book JSON-LD Schema
+  const relatedBooks = allBooks
+    .filter((b) => b.id !== book.id && (b.categoryId === book.categoryId || b.isBestseller))
+    .slice(0, 4);
+
+  // Construct Book + Product JSON-LD Schema
   const schemaData = generateBookSchema({
+    id: book.id,
     title: book.title,
     subtitle: book.subtitle,
     author: book.author,
     description: book.description,
-    price: finalPrice.toString(),
+    price: finalPrice.toFixed(2),
     image: book.coverImage,
     pages: book.pages,
+    language: book.language,
+    categoryName: book.category?.name,
+    publishedDate: book.publicationDate.toISOString(),
     ratingValue: book.rating,
-    reviewCount: book.reviewCount || 1,
+    reviewCount: book.reviewCount || 0,
+    siteName: seo.siteName,
   });
 
   return (
@@ -132,22 +154,22 @@ export default async function BookDetailPage({ params }: Props) {
               {book.discountPrice ? (
                 <>
                   <span className="text-3xl font-extrabold text-zinc-900">
-                    ₦{finalPrice.toLocaleString()}
+                    {formatCurrency(finalPrice)}
                   </span>
                   <span className="text-sm text-zinc-400 line-through">
-                    ₦{parseFloat(book.price).toLocaleString()}
+                    {formatCurrency(book.price)}
                   </span>
                 </>
               ) : (
                 <span className="text-3xl font-extrabold text-zinc-900">
-                  ₦{parseFloat(book.price).toLocaleString()}
+                  {formatCurrency(book.price)}
                 </span>
               )}
             </div>
 
             {/* Description */}
             <div className="prose prose-zinc dark:prose-invert font-sans text-sm sm:text-base leading-relaxed text-zinc-600 space-y-4 pt-2 border-t border-zinc-100">
-              <h3 className="font-serif text-base font-bold text-zinc-900">Book Description</h3>
+              <h2 className="font-serif text-base font-bold text-zinc-900">Book Description</h2>
               <p className="whitespace-pre-line leading-relaxed">{book.description}</p>
             </div>
 
@@ -181,6 +203,35 @@ export default async function BookDetailPage({ params }: Props) {
 
           </div>
         </div>
+
+        {/* Related Books */}
+        {relatedBooks.length > 0 && (
+          <section className="border-t border-zinc-100 pt-12 space-y-6">
+            <h2 className="font-serif text-2xl font-bold text-zinc-900">More Digital Ebooks</h2>
+            <div className="grid grid-cols-2 gap-x-4 gap-y-8 sm:grid-cols-4 lg:gap-x-8">
+              {relatedBooks.map((rel) => (
+                <Link key={rel.id} href={`/books/${rel.id}`} className="group flex flex-col">
+                  <div className="relative aspect-[3/4] w-full overflow-hidden rounded-xl bg-zinc-100 shadow-sm border border-zinc-100">
+                    <Image
+                      src={rel.coverImage}
+                      alt={rel.title}
+                      fill
+                      sizes="(max-width: 640px) 50vw, 25vw"
+                      className="object-cover"
+                    />
+                  </div>
+                  <div className="mt-3 flex flex-col flex-grow">
+                    <span className="text-[10px] uppercase font-semibold text-zinc-400">{rel.category?.name}</span>
+                    <h3 className="mt-1 font-serif text-sm font-bold text-zinc-900 line-clamp-1">{rel.title}</h3>
+                    <div className="mt-auto pt-2 text-sm font-bold text-zinc-900">
+                      {formatCurrency(rel.discountPrice || rel.price)}
+                    </div>
+                  </div>
+                </Link>
+              ))}
+            </div>
+          </section>
+        )}
 
       </div>
     </div>

@@ -4,9 +4,13 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { Metadata } from 'next';
 import { getBlogPostBySlug, getBlogPosts } from '../../../../actions/blog';
+import { getBooks } from '../../../../actions/books';
 import { Badge } from '../../../../components/Badge';
 import { Breadcrumbs } from '../../../../components/Breadcrumbs';
-import { generateSEOMetadata, generateArticleSchema } from '../../../../lib/seo';
+import { BlogArticleContent } from '../../../../components/BlogArticleContent';
+import { BlogImageGallery } from '../../../../components/BlogImageGallery';
+import { generateSEOMetadata, generateArticleSchema, getSiteSeoSettings } from '../../../../lib/seo';
+import { formatCurrency, getSiteUrl, parseBlogGalleryImages } from '../../../../lib/utils';
 import { formatDate } from '../../../../utils/date';
 import { BookOpen, Clock, User, ArrowRight } from 'lucide-react';
 import { ShareButtons } from '../../../../components/ShareButtons';
@@ -20,11 +24,12 @@ interface Props {
 // 1. Dynamic SEO Metadata Generation
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
-  const post = await getBlogPostBySlug(slug);
+  const [post, seo] = await Promise.all([getBlogPostBySlug(slug), getSiteSeoSettings()]);
 
   if (!post) {
     return {
-      title: 'Article Not Found | Learn Vault',
+      title: 'Article Not Found',
+      robots: { index: false, follow: false },
     };
   }
 
@@ -35,38 +40,67 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     slug: `/blog/${post.slug}`,
     type: 'article',
     publishedTime: post.publishedDate.toISOString(),
+    modifiedTime: post.updatedAt.toISOString(),
     author: post.author,
+    section: post.category?.name,
+    keywords: [
+      post.title,
+      post.category?.name || 'Blog',
+      post.author,
+      seo.siteName,
+    ],
+    siteSettings: seo,
   });
 }
 
 export default async function BlogPostPage({ params }: Props) {
   const { slug } = await params;
-  const post = await getBlogPostBySlug(slug);
+  const [post, allPosts, allBooks, seo] = await Promise.all([
+    getBlogPostBySlug(slug),
+    getBlogPosts(),
+    getBooks(),
+    getSiteSeoSettings(),
+  ]);
 
   if (!post) {
     notFound();
   }
 
-  // Fetch all posts to determine related articles
-  const allPosts = await getBlogPosts();
   const relatedArticles = allPosts
     .filter((p) => p.categoryId === post.categoryId && p.id !== post.id)
     .slice(0, 3);
 
+  const recommendedBooks = allBooks
+    .filter((b) => b.category?.slug === post.category?.slug || b.isFeatured || b.isBestseller)
+    .slice(0, 2);
+
+  const wordCount = post.content
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
+    .replace(/<[^>]*>/g, '')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean).length;
+
   // Construct Article JSON-LD Schema
   const schemaData = generateArticleSchema({
     title: post.title,
-    description: post.shortDescription,
+    description: post.seoDescription || post.shortDescription,
     image: post.coverImage,
     author: post.author,
     publishedDate: post.publishedDate.toISOString(),
+    modifiedDate: post.updatedAt.toISOString(),
     slug: post.slug,
+    categoryName: post.category?.name,
+    readingTime: post.readingTime,
+    wordCount,
+    siteName: seo.siteName,
   });
 
-  const postUrl = `${process.env.NEXT_PUBLIC_APP_URL || 'https://learnvault.com'}/blog/${post.slug}`;
+  const postUrl = `${getSiteUrl()}/blog/${post.slug}`;
+  const relatedImages = parseBlogGalleryImages(post.featuredImage);
 
   return (
-    <div className="w-full bg-[#FCFBF9] text-zinc-900 min-h-screen py-12 px-4 sm:px-6 lg:px-8">
+    <article className="w-full bg-[#FCFBF9] text-zinc-900 min-h-screen py-12 px-4 sm:px-6 lg:px-8">
       {/* Schema Script */}
       <script
         type="application/ld+json"
@@ -74,7 +108,6 @@ export default async function BlogPostPage({ params }: Props) {
       />
 
       <div className="mx-auto max-w-4xl space-y-8">
-        
         {/* Navigation Breadcrumbs */}
         <Breadcrumbs
           items={[
@@ -84,9 +117,9 @@ export default async function BlogPostPage({ params }: Props) {
         />
 
         {/* Main Article Header */}
-        <div className="space-y-6 text-center md:text-left">
+        <header className="space-y-6 text-center md:text-left">
           <Badge variant="secondary">{post.category?.name}</Badge>
-          
+
           <h1 className="font-serif text-3xl font-extrabold tracking-tight sm:text-4xl lg:text-5xl text-zinc-950 leading-tight">
             {post.title}
           </h1>
@@ -109,7 +142,7 @@ export default async function BlogPostPage({ params }: Props) {
               <span>Read Time: <strong className="text-zinc-700">{post.readingTime} min read</strong></span>
             </div>
           </div>
-        </div>
+        </header>
 
         {/* Article Cover Image */}
         <div className="relative aspect-[16/9] w-full overflow-hidden rounded-2xl bg-zinc-100 shadow-sm border border-zinc-100">
@@ -125,38 +158,67 @@ export default async function BlogPostPage({ params }: Props) {
 
         {/* Article Content Layout */}
         <div className="grid gap-12 lg:grid-cols-12 lg:items-start pt-6">
-          
           {/* Left Column: Post Body */}
-          <div className="lg:col-span-8 prose prose-zinc dark:prose-invert font-sans text-sm sm:text-base leading-loose text-zinc-700 space-y-6">
-            <div className="leading-relaxed">
-              {renderBlogContent(post.content)}
-            </div>
+          <div className="lg:col-span-8 font-sans text-sm sm:text-base leading-loose text-zinc-700 space-y-6">
+            <BlogArticleContent content={post.content} />
+
+            {/* Related / Gallery Images uploaded in admin */}
+            <BlogImageGallery images={relatedImages} postTitle={post.title} />
 
             {/* Social Sharing block */}
             <ShareButtons postUrl={postUrl} postTitle={post.title} />
           </div>
 
-          {/* Right Column: Sidebar CTA */}
-          <div className="lg:col-span-4 space-y-6">
+          {/* Right Column: Sidebar CTA & Recommended Books */}
+          <aside className="lg:col-span-4 space-y-6">
             <div className="rounded-2xl border border-zinc-200/50 bg-[#FAF7F0] p-6 space-y-4">
-              <h3 className="font-serif text-base font-bold">Recommended Resource</h3>
+              <h2 className="font-serif text-base font-bold">Recommended Ebooks</h2>
               <p className="text-xs text-zinc-500 font-sans leading-relaxed">
-                Looking for actionable guidebooks to study these concepts further? Explore the Bookstore.
+                Looking for actionable guidebooks to study these concepts further?
               </p>
+
+              {recommendedBooks.length > 0 && (
+                <div className="space-y-3 pt-1">
+                  {recommendedBooks.map((book) => (
+                    <Link
+                      key={book.id}
+                      href={`/books/${book.id}`}
+                      className="flex items-center gap-3 rounded-xl border border-zinc-200/70 bg-white p-2.5 hover:border-zinc-400 transition-colors"
+                    >
+                      <div className="relative h-14 w-10 flex-shrink-0 overflow-hidden rounded bg-zinc-100">
+                        <Image
+                          src={book.coverImage}
+                          alt={book.title}
+                          fill
+                          sizes="40px"
+                          className="object-cover"
+                        />
+                      </div>
+                      <div className="min-w-0 flex-grow">
+                        <div className="font-serif text-xs font-bold text-zinc-900 truncate">{book.title}</div>
+                        <div className="text-[11px] text-zinc-500 truncate">{book.author}</div>
+                        <div className="text-xs font-bold text-zinc-900 mt-0.5">
+                          {formatCurrency(book.discountPrice || book.price)}
+                        </div>
+                      </div>
+                    </Link>
+                  ))}
+                </div>
+              )}
+
               <Link
                 href="/books"
                 className="w-full inline-flex h-9 items-center justify-center rounded-lg bg-zinc-900 px-4 text-xs font-semibold text-zinc-50 transition-colors hover:bg-zinc-800"
               >
-                Go to Bookstore
+                Explore Bookstore
               </Link>
             </div>
-          </div>
-
+          </aside>
         </div>
 
         {/* Related Articles Section */}
         {relatedArticles.length > 0 && (
-          <div className="border-t border-zinc-100 pt-16 space-y-8">
+          <section className="border-t border-zinc-100 pt-16 space-y-8">
             <div>
               <h2 className="font-serif text-xl font-bold tracking-tight">Related Articles</h2>
               <p className="text-xs text-zinc-400 font-sans mt-0.5">Explore matching subjects</p>
@@ -190,57 +252,9 @@ export default async function BlogPostPage({ params }: Props) {
                 </Link>
               ))}
             </div>
-          </div>
+          </section>
         )}
-
       </div>
-    </div>
+    </article>
   );
-}
-
-// Helper to render Markdown links securely in Server Components
-function renderBlogContent(content: string) {
-  // Regex to match Markdown links: [Label text](url)
-  const mdLinkRegex = /\[([^\]]+)\]\(([^)]+)\)/g;
-  const parts = content.split(mdLinkRegex);
-  
-  if (parts.length === 1) {
-    return <p className="whitespace-pre-line leading-relaxed">{content}</p>;
-  }
-
-  const renderedElements = [];
-  let partIndex = 0;
-  
-  while (partIndex < parts.length) {
-    // Normal text
-    const textSegment = parts[partIndex++];
-    if (textSegment) {
-      renderedElements.push(
-        <span key={`text-${partIndex}`} className="whitespace-pre-line">
-          {textSegment}
-        </span>
-      );
-    }
-    
-    // Markdown link label and url
-    if (partIndex < parts.length) {
-      const label = parts[partIndex++];
-      const url = parts[partIndex++];
-      
-      const isRelative = url.startsWith('/');
-      renderedElements.push(
-        <Link
-          key={`link-${partIndex}`}
-          href={url}
-          target={isRelative ? undefined : "_blank"}
-          rel={isRelative ? undefined : "noopener noreferrer"}
-          className="text-zinc-950 font-bold underline decoration-zinc-300 hover:decoration-zinc-900 transition-all"
-        >
-          {label}
-        </Link>
-      );
-    }
-  }
-
-  return <p className="leading-loose">{renderedElements}</p>;
 }

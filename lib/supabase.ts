@@ -10,11 +10,16 @@ const supabaseUrlRaw = cleanEnvVar(process.env.NEXT_PUBLIC_SUPABASE_URL);
 const supabaseUrl = supabaseUrlRaw.startsWith('http') ? supabaseUrlRaw : 'https://placeholder.supabase.co';
 
 const supabaseAnonKey = cleanEnvVar(process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) || 'placeholder-anon-key';
-const supabaseServiceKey = cleanEnvVar(process.env.SUPABASE_SERVICE_ROLE_KEY) || 'placeholder-service-key';
+const supabaseServiceKeyRaw = cleanEnvVar(process.env.SUPABASE_SERVICE_ROLE_KEY);
+const supabaseServiceKey = supabaseServiceKeyRaw || 'placeholder-service-key';
 
-if (!supabaseUrlRaw) {
-  console.warn('Warning: NEXT_PUBLIC_SUPABASE_URL environment variable is missing.');
-}
+export const isSupabaseStorageConfigured = Boolean(
+  supabaseUrlRaw &&
+    supabaseUrlRaw.startsWith('http') &&
+    !supabaseUrlRaw.includes('your-supabase-project') &&
+    supabaseServiceKeyRaw &&
+    supabaseServiceKeyRaw !== 'placeholder-service-key'
+);
 
 // Public Supabase client for client-side or general server-side public storage access
 export const supabase = createClient(supabaseUrl, supabaseAnonKey);

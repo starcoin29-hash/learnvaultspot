@@ -1,8 +1,20 @@
 import React from 'react';
+import { Metadata } from 'next';
 import { Badge } from '../../../components/Badge';
 import { Breadcrumbs } from '../../../components/Breadcrumbs';
+import { generateSEOMetadata, getSiteSeoSettings } from '../../../lib/seo';
 
 export const dynamic = 'force-dynamic';
+
+export async function generateMetadata(): Promise<Metadata> {
+  const seo = await getSiteSeoSettings();
+  return generateSEOMetadata({
+    title: 'Privacy Policy',
+    description: 'Read the Privacy Policy for Learn Vault Spot digital bookstore and blog.',
+    slug: '/privacy',
+    siteSettings: seo,
+  });
+}
 
 export default function PrivacyPage() {
   return (

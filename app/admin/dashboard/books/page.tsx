@@ -6,8 +6,8 @@ import { Badge } from '../../../../components/Badge';
 import { Stars } from '../../../../components/Stars';
 import { Button } from '../../../../components/ui/Button';
 import { Edit2, Plus, ListPlus, BookOpen } from 'lucide-react';
-import { redirect } from 'next/navigation';
 import { DeleteButton } from '../../../../components/DeleteButton';
+import { formatCurrency, getBookPurchaseCount } from '../../../../lib/utils';
 
 export const dynamic = 'force-dynamic';
 
@@ -71,9 +71,9 @@ export default async function AdminBooksPage() {
                         <th className="p-4">Cover</th>
                         <th className="p-4">Title & Author</th>
                         <th className="p-4">Subject</th>
-                        <th className="p-4">Price</th>
+                        <th className="p-4">Price (USD)</th>
                         <th className="p-4">Ratings (Stars)</th>
-                        <th className="p-4">Override</th>
+                        <th className="p-4">Purchases</th>
                         <th className="p-4 text-right">Actions</th>
                       </tr>
                     </thead>
@@ -99,19 +99,22 @@ export default async function AdminBooksPage() {
                             <td className="p-4 font-semibold">
                               {hasDiscount ? (
                                 <div className="space-y-0.5">
-                                  <div className="font-bold text-zinc-900">₦{parseFloat(book.discountPrice!).toLocaleString()}</div>
-                                  <div className="text-[10px] text-zinc-450 line-through">₦{parseFloat(book.price).toLocaleString()}</div>
+                                  <div className="font-bold text-zinc-900">{formatCurrency(book.discountPrice!)}</div>
+                                  <div className="text-[10px] text-zinc-450 line-through">{formatCurrency(book.price)}</div>
                                 </div>
                               ) : (
-                                <div className="font-bold text-zinc-900">₦{parseFloat(book.price).toLocaleString()}</div>
+                                <div className="font-bold text-zinc-900">{formatCurrency(book.price)}</div>
                               )}
                             </td>
                             <td className="p-4">
                               <Stars rating={parseFloat(book.rating)} count={book.reviewCount} showText={false} />
                               <div className="text-[10px] text-zinc-400 mt-1">{book.rating} ({book.reviewCount} reviews)</div>
                             </td>
-                            <td className="p-4 text-center font-mono font-medium text-zinc-500">
-                              {book.purchaseCountOverride !== null ? book.purchaseCountOverride : 'None'}
+                            <td className="p-4 text-center font-mono font-medium text-zinc-700 dark:text-zinc-300">
+                              <div>{getBookPurchaseCount(book).toLocaleString()}</div>
+                              {book.purchaseCountOverride === null && (
+                                <div className="text-[10px] text-zinc-400 font-sans">auto</div>
+                              )}
                             </td>
                             <td className="p-4 text-right">
                               <div className="flex justify-end items-center gap-2">

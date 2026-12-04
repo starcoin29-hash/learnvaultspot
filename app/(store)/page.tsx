@@ -1,27 +1,38 @@
 import React from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
+import { Metadata } from 'next';
 import { getBooks } from '../../actions/books';
 import { getBlogPosts } from '../../actions/blog';
 import { Stars } from '../../components/Stars';
 import { Badge } from '../../components/Badge';
 import { BookOpen, TrendingUp, Heart, DollarSign, ArrowRight } from 'lucide-react';
 import { formatDate } from '../../utils/date';
+import { formatCurrency, getPurchaseDisplay } from '../../lib/utils';
+import { generateSEOMetadata, generateWebsiteSchema, getSiteSeoSettings } from '../../lib/seo';
 
 export const dynamic = 'force-dynamic';
 
-function getPurchaseDisplay(book: any) {
-  if (book.purchaseCountOverride !== null && book.purchaseCountOverride !== undefined) {
-    return `Purchased by ${book.purchaseCountOverride.toLocaleString()} readers`;
-  }
-  // Count successful orders
-  const completedCount = book.orders?.filter((o: any) => o.status === 'completed').length || 0;
-  return `Purchased by ${completedCount.toLocaleString()} readers`;
+export async function generateMetadata(): Promise<Metadata> {
+  const seo = await getSiteSeoSettings();
+  return generateSEOMetadata({
+    title: seo.defaultTitle,
+    description: seo.defaultDescription,
+    slug: '/',
+    type: 'website',
+    absoluteTitle: true,
+    siteSettings: seo,
+  });
 }
 
 export default async function HomePage() {
-  const booksData = await getBooks();
-  const blogPostsData = await getBlogPosts();
+  const [booksData, blogPostsData, seo] = await Promise.all([
+    getBooks(),
+    getBlogPosts(),
+    getSiteSeoSettings(),
+  ]);
+
+  const websiteSchema = generateWebsiteSchema(seo);
 
   // Filter books
   const featuredBook = booksData.find((b) => b.isFeatured) || booksData[0];
@@ -39,30 +50,56 @@ export default async function HomePage() {
 
   return (
     <div className="flex flex-col w-full bg-[#FCFBF9] text-zinc-900">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(websiteSchema) }}
+      />
       
       {/* 1. HERO SECTION */}
-      <section className="relative px-4 pt-20 pb-24 sm:px-6 lg:px-8 lg:pt-28 lg:pb-32 bg-gradient-to-b from-[#FAF7F0] to-[#FCFBF9]">
-        <div className="mx-auto max-w-5xl text-center">
-          <Badge variant="secondary" className="mb-6">
+      <section className="relative isolate overflow-hidden px-4 pt-24 pb-28 sm:px-6 lg:px-8 lg:pt-32 lg:pb-36 bg-zinc-950">
+        {/* Full-bleed Hero Header Background Image */}
+        <Image
+          src="/images/hero-header.jpg"
+          alt="Learn Vault Spot private library and study vault"
+          fill
+          priority
+          sizes="100vw"
+          className="object-cover object-center"
+        />
+        {/* Balanced gradient scrim so the library image stays clearly visible while keeping header text crisp */}
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 bg-gradient-to-b from-zinc-950/60 via-zinc-950/45 to-zinc-950/75"
+        />
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,rgba(9,9,11,0.52)_0%,transparent_72%)]"
+        />
+
+        <div className="relative z-10 mx-auto max-w-5xl text-center">
+          <Badge
+            variant="secondary"
+            className="mb-6 bg-white/15 text-amber-50 border-white/25 backdrop-blur-sm"
+          >
             Immediate Knowledge Access • No Accounts Required
           </Badge>
-          <h1 className="font-serif text-4xl font-extrabold tracking-tight sm:text-5xl lg:text-6xl text-zinc-900 leading-tight">
+          <h1 className="font-serif text-4xl font-extrabold tracking-tight sm:text-5xl lg:text-6xl text-white leading-tight drop-shadow-sm">
             Knowledge is a vault.<br />
-            <span className="text-zinc-500 font-light italic">Unlock yours immediately.</span>
+            <span className="text-amber-100/90 font-light italic">Unlock yours immediately.</span>
           </h1>
-          <p className="mx-auto mt-6 max-w-xl text-base sm:text-lg text-zinc-600 leading-relaxed font-sans">
+          <p className="mx-auto mt-6 max-w-xl text-base sm:text-lg text-zinc-100/90 leading-relaxed font-sans drop-shadow-sm">
             Learn Vault provides direct, uninhibited access to premium digital books and expert articles on Education, Wealth, Health, and Relationships. No registration. No passwords.
           </p>
           <div className="mt-10 flex flex-wrap justify-center gap-4">
             <Link
               href="/books"
-              className="inline-flex h-12 items-center justify-center rounded-xl bg-zinc-900 px-6 font-semibold text-zinc-50 shadow-sm transition-all hover:bg-zinc-800"
+              className="inline-flex h-12 items-center justify-center rounded-xl bg-white px-6 font-semibold text-zinc-950 shadow-lg transition-all hover:bg-amber-50"
             >
               Explore Bookstore
             </Link>
             <Link
               href="/blog"
-              className="inline-flex h-12 items-center justify-center rounded-xl border border-zinc-200 bg-white px-6 font-semibold text-zinc-800 transition-all hover:bg-zinc-50"
+              className="inline-flex h-12 items-center justify-center rounded-xl border border-white/35 bg-white/10 px-6 font-semibold text-white backdrop-blur-sm transition-all hover:bg-white/20"
             >
               Read the Blog
             </Link>
@@ -124,15 +161,15 @@ export default async function HomePage() {
                   {featuredBook.discountPrice ? (
                     <>
                       <span className="text-3xl font-extrabold text-zinc-900">
-                        ₦{parseFloat(featuredBook.discountPrice).toLocaleString()}
+                        {formatCurrency(featuredBook.discountPrice)}
                       </span>
                       <span className="text-sm text-zinc-400 line-through">
-                        ₦{parseFloat(featuredBook.price).toLocaleString()}
+                        {formatCurrency(featuredBook.price)}
                       </span>
                     </>
                   ) : (
                     <span className="text-3xl font-extrabold text-zinc-900">
-                      ₦{parseFloat(featuredBook.price).toLocaleString()}
+                      {formatCurrency(featuredBook.price)}
                     </span>
                   )}
                 </div>
@@ -196,11 +233,11 @@ export default async function HomePage() {
                   <div className="mt-auto pt-3 flex items-baseline gap-2">
                     {book.discountPrice ? (
                       <>
-                        <span className="text-sm font-bold text-zinc-900">₦{parseFloat(book.discountPrice).toLocaleString()}</span>
-                        <span className="text-xs text-zinc-400 line-through">₦{parseFloat(book.price).toLocaleString()}</span>
+                        <span className="text-sm font-bold text-zinc-900">{formatCurrency(book.discountPrice)}</span>
+                        <span className="text-xs text-zinc-400 line-through">{formatCurrency(book.price)}</span>
                       </>
                     ) : (
-                      <span className="text-sm font-bold text-zinc-900">₦{parseFloat(book.price).toLocaleString()}</span>
+                      <span className="text-sm font-bold text-zinc-900">{formatCurrency(book.price)}</span>
                     )}
                   </div>
                 </div>

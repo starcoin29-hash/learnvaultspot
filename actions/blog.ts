@@ -142,8 +142,10 @@ export async function createBlogPost(data: BlogPostInput) {
 
     // Estimate reading time if not explicitly valid
     const wordsPerMinute = 200;
-    const cleanContent = postDetails.content.replace(/<[^>]*>/g, ''); // strip HTML
-    const wordCount = cleanContent.split(/\s+/).length;
+    const cleanContent = postDetails.content
+      .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
+      .replace(/<[^>]*>/g, ''); // strip markdown images and HTML
+    const wordCount = cleanContent.split(/\s+/).filter(Boolean).length;
     const readingTime = postDetails.readingTime || Math.max(1, Math.ceil(wordCount / wordsPerMinute));
 
     const [newPost] = await db.insert(blogPosts).values({
@@ -165,6 +167,8 @@ export async function createBlogPost(data: BlogPostInput) {
     revalidatePath('/blog');
     revalidatePath(`/blog/${slug}`);
     revalidatePath('/admin/dashboard/blog');
+    revalidatePath('/sitemap.xml');
+    revalidatePath('/feed.xml');
 
     return { success: true, slug: newPost.slug };
   } catch (error) {
@@ -204,7 +208,7 @@ export async function updateBlogPost(id: string, data: BlogPostInput) {
       let counter = 1;
       while (true) {
         const check = await db.query.blogPosts.findFirst({
-          where: and(eq(blogPosts.slug, slug), eq(blogPosts.deletedAt, isNull as any)), // exclude soft deleted
+          where: and(eq(blogPosts.slug, slug), isNull(blogPosts.deletedAt)),
         });
         // If slug matches existing item itself, that's fine
         if (!check || check.id === id) break;
@@ -214,8 +218,10 @@ export async function updateBlogPost(id: string, data: BlogPostInput) {
 
     // Estimate reading time
     const wordsPerMinute = 200;
-    const cleanContent = postDetails.content.replace(/<[^>]*>/g, '');
-    const wordCount = cleanContent.split(/\s+/).length;
+    const cleanContent = postDetails.content
+      .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
+      .replace(/<[^>]*>/g, '');
+    const wordCount = cleanContent.split(/\s+/).filter(Boolean).length;
     const readingTime = postDetails.readingTime || Math.max(1, Math.ceil(wordCount / wordsPerMinute));
 
     await db.update(blogPosts).set({
@@ -240,6 +246,8 @@ export async function updateBlogPost(id: string, data: BlogPostInput) {
     revalidatePath(`/blog/${existing.slug}`);
     revalidatePath(`/blog/${slug}`);
     revalidatePath('/admin/dashboard/blog');
+    revalidatePath('/sitemap.xml');
+    revalidatePath('/feed.xml');
 
     return { success: true };
   } catch (error) {
@@ -271,6 +279,8 @@ export async function deleteBlogPost(id: string) {
     revalidatePath('/blog');
     revalidatePath(`/blog/${existing.slug}`);
     revalidatePath('/admin/dashboard/blog');
+    revalidatePath('/sitemap.xml');
+    revalidatePath('/feed.xml');
 
     return { success: true };
   } catch (error) {

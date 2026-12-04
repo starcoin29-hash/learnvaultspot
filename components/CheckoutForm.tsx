@@ -6,6 +6,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { Button } from './ui/Button';
 import { Input } from './ui/Input';
+import { formatCurrency } from '../lib/utils';
 import { ShoppingCart } from 'lucide-react';
 
 const checkoutFormSchema = z.object({
@@ -108,7 +109,7 @@ export function CheckoutForm({ bookId, bookTitle, price, discountPrice }: Checko
         <div className="pt-2">
           <Button type="submit" className="w-full" size="lg" isLoading={isLoading}>
             <ShoppingCart className="mr-2 h-4 w-4" />
-            Pay ₦{finalPrice.toLocaleString()} & Download
+            Pay {formatCurrency(finalPrice)} & Download
           </Button>
         </div>
       </form>

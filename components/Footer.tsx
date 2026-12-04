@@ -34,6 +34,7 @@ export async function Footer() {
                 {[
                   { label: 'All Books', href: '/books' },
                   { label: 'Latest Articles', href: '/blog' },
+                  { label: 'Search Library', href: '/search' },
                   { label: 'Our Story', href: '/about' },
                   { label: 'Get in Touch', href: '/contact' },
                 ].map((item) => (

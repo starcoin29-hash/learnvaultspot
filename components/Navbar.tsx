@@ -2,6 +2,7 @@
 
 import React from 'react';
 import Link from 'next/link';
+import { SearchDialog } from './SearchDialog';
 
 export async function Navbar() {
   return (
@@ -36,7 +37,8 @@ export async function Navbar() {
         </nav>
 
         {/* Action Button */}
-        <div className="flex items-center gap-4">
+        <div className="flex items-center gap-2 sm:gap-3">
+          <SearchDialog />
           <Link
             href="/books"
             className="inline-flex h-9 items-center justify-center rounded-lg bg-zinc-900 px-4 text-xs font-semibold text-zinc-50 transition-colors hover:bg-zinc-800 dark:bg-zinc-50 dark:text-zinc-900 dark:hover:bg-zinc-200 shadow-sm"

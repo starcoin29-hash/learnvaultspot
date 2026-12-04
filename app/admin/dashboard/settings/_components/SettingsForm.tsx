@@ -25,10 +25,11 @@ export function SettingsForm({ seo, contact, about }: SettingsFormProps) {
 
   // States for each section
   const [seoState, setSeoState] = useState({
-    siteName: seo?.siteName || 'Learn Vault',
-    defaultTitle: seo?.defaultTitle || 'Learn Vault | Bookstore & Blog',
+    siteName: seo?.siteName || 'Learn Vault Spot',
+    defaultTitle: seo?.defaultTitle || 'Learn Vault Spot | Bookstore & Blog',
     defaultDescription: seo?.defaultDescription || 'Curated digital bookstore and blog.',
     twitterHandle: seo?.twitterHandle || '@learnvault',
+    googleVerificationCode: seo?.googleVerificationCode || '',
   });
 
   const [contactState, setContactState] = useState({
@@ -138,6 +139,14 @@ export function SettingsForm({ seo, contact, about }: SettingsFormProps) {
               label="Twitter Handle"
               value={seoState.twitterHandle}
               onChange={(e) => setSeoState({ ...seoState, twitterHandle: e.target.value })}
+              disabled={isSubmitting}
+            />
+
+            <Input
+              label="Google Search Console Verification Code (Optional)"
+              placeholder="Paste the content token from Google Search Console HTML tag"
+              value={seoState.googleVerificationCode}
+              onChange={(e) => setSeoState({ ...seoState, googleVerificationCode: e.target.value })}
               disabled={isSubmitting}
             />
 

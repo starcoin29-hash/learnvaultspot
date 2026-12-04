@@ -107,29 +107,65 @@ export function BookForm({ initialData, categories, onSubmitAction }: BookFormPr
     setUploadState((prev) => ({ ...prev, [fileTypeKey]: true }));
     setError(null);
 
-    const formData = new FormData();
-    formData.append('file', file);
-    formData.append('type', type);
-
     try {
-      const response = await fetch('/api/upload', {
-        method: 'POST',
-        body: formData,
-      });
+      let result: { url?: string; path?: string; error?: string };
 
-      const result = await response.json();
+      // For PDFs > 4 MB, upload directly to Cloudflare R2 via presigned URL to bypass serverless body limits
+      if (type === 'pdf' && file.size > 4 * 1024 * 1024) {
+        const presignRes = await fetch('/api/upload/presign', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            filename: file.name,
+            contentType: file.type || 'application/pdf',
+          }),
+        });
+        const presignData = await presignRes.json();
+        if (!presignRes.ok) {
+          throw new Error(presignData.error || 'Failed to prepare direct upload.');
+        }
 
-      if (!response.ok) {
-        throw new Error(result.error || 'Upload failed.');
+        const putRes = await fetch(presignData.uploadUrl, {
+          method: 'PUT',
+          headers: {
+            'Content-Type': file.type || 'application/pdf',
+          },
+          body: file,
+        });
+        if (!putRes.ok) {
+          throw new Error('Direct R2 upload failed. Ensure CORS allows PUT from your domain.');
+        }
+
+        result = { path: presignData.path };
+      } else {
+        const formData = new FormData();
+        formData.append('file', file);
+        formData.append('type', type);
+
+        const response = await fetch('/api/upload', {
+          method: 'POST',
+          body: formData,
+        });
+
+        result = await response.json();
+
+        if (!response.ok) {
+          throw new Error(result.error || 'Upload failed.');
+        }
       }
 
-      if (fieldName === 'coverImage') {
-        setValue('coverImage', result.url);
-      } else if (fieldName === 'pdfFilePath') {
-        setValue('pdfFilePath', result.path);
-      } else if (fieldName === 'galleryImages') {
+      if (fieldName === 'coverImage' && result.url) {
+        setValue('coverImage', result.url, { shouldValidate: true });
+      } else if (fieldName === 'pdfFilePath' && result.path) {
+        setValue('pdfFilePath', result.path, { shouldValidate: true });
+        if (!watch('fileSize')) {
+          const mb = file.size / (1024 * 1024);
+          const formattedSize = mb >= 1 ? `${mb.toFixed(1)} MB` : `${Math.max(1, Math.round(file.size / 1024))} KB`;
+          setValue('fileSize', formattedSize, { shouldValidate: true });
+        }
+      } else if (fieldName === 'galleryImages' && result.url) {
         setValue('galleryImages', [...watchedGalleryImages, result.url]);
-      } else if (fieldName === 'previewImages') {
+      } else if (fieldName === 'previewImages' && result.url) {
         setValue('previewImages', [...watchedPreviewImages, result.url]);
       }
     } catch (err: any) {
@@ -242,7 +278,7 @@ export function BookForm({ initialData, categories, onSubmitAction }: BookFormPr
               {/* PDF Secure File Upload */}
               <div className="space-y-2">
                 <label className="block text-xs font-semibold uppercase tracking-wider text-zinc-500">
-                  Digital PDF File * (Stored Privately)
+                  Digital PDF File * (Private Cloudflare R2)
                 </label>
                 <div className="flex items-center gap-4">
                   <label className="flex h-10 cursor-pointer items-center justify-center rounded-lg border border-dashed border-zinc-300 bg-white px-4 text-xs font-semibold hover:bg-zinc-50 dark:border-zinc-700">
@@ -342,7 +378,7 @@ export function BookForm({ initialData, categories, onSubmitAction }: BookFormPr
 
               <Input
                 {...register('price')}
-                label="Price (₦) *"
+                label="Price (USD $) *"
                 type="number"
                 step="0.01"
                 error={errors.price?.message}
@@ -351,7 +387,7 @@ export function BookForm({ initialData, categories, onSubmitAction }: BookFormPr
 
               <Input
                 {...register('discountPrice')}
-                label="Discount Price (₦)"
+                label="Discount Price (USD $)"
                 type="number"
                 step="0.01"
                 error={errors.discountPrice?.message}
@@ -418,15 +454,23 @@ export function BookForm({ initialData, categories, onSubmitAction }: BookFormPr
                 disabled={isSubmitting}
               />
 
-              {/* Sales override */}
-              <Input
-                {...register('purchaseCountOverride')}
-                label="Display Purchase Count (Override)"
-                placeholder="e.g. 1250"
-                type="number"
-                error={errors.purchaseCountOverride?.message}
-                disabled={isSubmitting}
-              />
+              {/* Purchase count */}
+              <div className="space-y-1.5">
+                <Input
+                  {...register('purchaseCountOverride')}
+                  label="Purchase Count (Auto-increments on sale)"
+                  placeholder="e.g. 1250"
+                  type="number"
+                  error={errors.purchaseCountOverride?.message}
+                  disabled={isSubmitting}
+                />
+                <p className="text-[11px] text-zinc-400 leading-snug">
+                  Enter the number of people who have purchased this book. Every new completed purchase immediately adds +1 to this number.
+                  {initialData && typeof initialData.completedOrdersCount === 'number'
+                    ? ` Verified site orders: ${initialData.completedOrdersCount}.`
+                    : ''}
+                </p>
+              </div>
 
               {/* Featured & Bestseller Checkboxes */}
               <div className="space-y-2 pt-2 border-t border-zinc-100">

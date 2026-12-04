@@ -1,23 +1,53 @@
 import React from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
+import { Metadata } from 'next';
 import { getBooks, getBookCategories } from '../../../actions/books';
 import { Stars } from '../../../components/Stars';
 import { Badge } from '../../../components/Badge';
 import { Breadcrumbs } from '../../../components/Breadcrumbs';
+import { formatCurrency, getPurchaseDisplay } from '../../../lib/utils';
+import { generateSEOMetadata, generateItemListSchema, getSiteSeoSettings } from '../../../lib/seo';
 
 export const dynamic = 'force-dynamic';
 
-function getPurchaseDisplay(book: any) {
-  if (book.purchaseCountOverride !== null && book.purchaseCountOverride !== undefined) {
-    return `Purchased by ${book.purchaseCountOverride.toLocaleString()} readers`;
-  }
-  const completedCount = book.orders?.filter((o: any) => o.status === 'completed').length || 0;
-  return `Purchased by ${completedCount.toLocaleString()} readers`;
-}
-
 interface PageProps {
   searchParams: Promise<{ category?: string; search?: string }>;
+}
+
+export async function generateMetadata({ searchParams }: PageProps): Promise<Metadata> {
+  const params = await searchParams;
+  const activeCategorySlug = params.category || '';
+  const searchQuery = (params.search || '').trim();
+  const [categories, seo] = await Promise.all([getBookCategories(), getSiteSeoSettings()]);
+  const matchedCat = categories.find((c) => c.slug === activeCategorySlug);
+
+  const title = searchQuery
+    ? `Search Books: "${searchQuery}"`
+    : matchedCat
+    ? `${matchedCat.name} Ebooks`
+    : 'Digital Library & Ebook Store';
+
+  const description = matchedCat
+    ? `Browse curated ${matchedCat.name} ebooks and instant PDF guides on ${seo.siteName}.`
+    : 'Explore our curated collection of digital ebooks on Education, Wealth, Health, and Relationships with instant PDF downloads.';
+
+  const slug = matchedCat && !searchQuery ? `/books?category=${matchedCat.slug}` : '/books';
+
+  return generateSEOMetadata({
+    title,
+    description,
+    slug,
+    noIndex: Boolean(searchQuery),
+    follow: true,
+    keywords: [
+      matchedCat ? `${matchedCat.name} ebooks` : 'digital ebooks',
+      'buy ebooks online',
+      'PDF guides',
+      seo.siteName,
+    ],
+    siteSettings: seo,
+  });
 }
 
 export default async function BooksPage({ searchParams }: PageProps) {
@@ -40,15 +70,30 @@ export default async function BooksPage({ searchParams }: PageProps) {
       const matchTitle = book.title.toLowerCase().includes(query);
       const matchSubtitle = book.subtitle?.toLowerCase().includes(query);
       const matchAuthor = book.author.toLowerCase().includes(query);
-      if (!matchTitle && !matchSubtitle && !matchAuthor) {
+      const matchDescription = book.description.toLowerCase().includes(query);
+      const matchCategory = book.category?.name?.toLowerCase().includes(query);
+      if (!matchTitle && !matchSubtitle && !matchAuthor && !matchDescription && !matchCategory) {
         return false;
       }
     }
     return true;
   });
 
+  const itemListSchema = generateItemListSchema(
+    filteredBooks.map((book) => ({
+      name: book.title,
+      url: `/books/${book.id}`,
+      image: book.coverImage,
+    })),
+    'Digital Ebooks Catalog'
+  );
+
   return (
     <div className="w-full bg-[#FCFBF9] text-zinc-900 min-h-screen py-12 px-4 sm:px-6 lg:px-8">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(itemListSchema) }}
+      />
       <div className="mx-auto max-w-7xl space-y-8">
         
         {/* Navigation breadcrumbs */}
@@ -164,11 +209,11 @@ export default async function BooksPage({ searchParams }: PageProps) {
                   <div className="mt-auto pt-3 flex items-baseline gap-2">
                     {book.discountPrice ? (
                       <>
-                        <span className="text-sm font-bold text-zinc-900">₦{parseFloat(book.discountPrice).toLocaleString()}</span>
-                        <span className="text-xs text-zinc-400 line-through">₦{parseFloat(book.price).toLocaleString()}</span>
+                        <span className="text-sm font-bold text-zinc-900">{formatCurrency(book.discountPrice)}</span>
+                        <span className="text-xs text-zinc-400 line-through">{formatCurrency(book.price)}</span>
                       </>
                     ) : (
-                      <span className="text-sm font-bold text-zinc-900">₦{parseFloat(book.price).toLocaleString()}</span>
+                      <span className="text-sm font-bold text-zinc-900">{formatCurrency(book.price)}</span>
                     )}
                   </div>
                 </div>

@@ -1,7 +1,8 @@
 import React from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
-import { notFound, redirect } from 'next/navigation';
+import { Metadata } from 'next';
+import { redirect } from 'next/navigation';
 import { db } from '../../../../lib/db';
 import { orders } from '../../../../db/schema';
 import { eq } from 'drizzle-orm';
@@ -10,6 +11,11 @@ import { CheckCircle2, Download, AlertTriangle, ArrowRight, ShieldCheck } from '
 import { formatDate } from '../../../../utils/date';
 
 export const dynamic = 'force-dynamic';
+
+export const metadata: Metadata = {
+  title: 'Order Confirmation',
+  robots: { index: false, follow: false },
+};
 
 interface PageProps {
   searchParams: Promise<{ token?: string }>;

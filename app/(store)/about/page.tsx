@@ -1,9 +1,22 @@
 import React from 'react';
+import { Metadata } from 'next';
 import { getWebsiteSetting } from '../../../actions/settings';
 import { Badge } from '../../../components/Badge';
 import { Breadcrumbs } from '../../../components/Breadcrumbs';
+import { generateSEOMetadata, getSiteSeoSettings } from '../../../lib/seo';
 
 export const dynamic = 'force-dynamic';
+
+export async function generateMetadata(): Promise<Metadata> {
+  const seo = await getSiteSeoSettings();
+  return generateSEOMetadata({
+    title: 'About Us',
+    description:
+      'Learn about Learn Vault Spot — providing immediate, accountless access to curated digital ebooks and articles across Education, Wealth, Health, and Relationships.',
+    slug: '/about',
+    siteSettings: seo,
+  });
+}
 
 export default async function AboutPage() {
   const settings = await getWebsiteSetting('about_settings') || {

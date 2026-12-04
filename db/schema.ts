@@ -33,7 +33,7 @@ export const books = pgTable('books', {
   pages: integer('pages').notNull(),
   publicationDate: timestamp('publication_date').defaultNow().notNull(),
   coverImage: text('cover_image').notNull(),
-  pdfFilePath: text('pdf_file_path').notNull(), // Private path in supabase storage
+  pdfFilePath: text('pdf_file_path').notNull(), // Private object key in Cloudflare R2 storage
   isFeatured: boolean('is_featured').default(false).notNull(),
   isBestseller: boolean('is_bestseller').default(false).notNull(),
   rating: numeric('rating', { precision: 2, scale: 1 }).default('5.0').notNull(),
@@ -88,7 +88,7 @@ export const orders = pgTable('orders', {
   customerEmail: text('customer_email').notNull(),
   customerName: text('customer_name').notNull(),
   amount: numeric('amount', { precision: 10, scale: 2 }).notNull(),
-  currency: text('currency').default('NGN').notNull(),
+  currency: text('currency').default('USD').notNull(),
   status: text('status').default('pending').notNull(), // 'pending', 'completed', 'failed'
   paymentReference: text('payment_reference').unique().notNull(), // Flutterwave tx_ref
   downloadToken: text('download_token').unique(),

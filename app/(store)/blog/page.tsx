@@ -1,16 +1,55 @@
 import React from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
+import { Metadata } from 'next';
 import { getBlogPosts, getBlogCategories } from '../../../actions/blog';
 import { Badge } from '../../../components/Badge';
 import { Breadcrumbs } from '../../../components/Breadcrumbs';
 import { formatDate } from '../../../utils/date';
+import { generateSEOMetadata, generateItemListSchema, getSiteSeoSettings } from '../../../lib/seo';
 import { ArrowRight } from 'lucide-react';
 
 export const dynamic = 'force-dynamic';
 
 interface PageProps {
   searchParams: Promise<{ category?: string; search?: string }>;
+}
+
+export async function generateMetadata({ searchParams }: PageProps): Promise<Metadata> {
+  const params = await searchParams;
+  const activeCategorySlug = params.category || '';
+  const searchQuery = (params.search || '').trim();
+  const [categories, seo] = await Promise.all([getBlogCategories(), getSiteSeoSettings()]);
+  const matchedCat = categories.find((c) => c.slug === activeCategorySlug);
+
+  const title = searchQuery
+    ? `Search Articles: "${searchQuery}"`
+    : matchedCat
+    ? `${matchedCat.name} Articles & Insights`
+    : 'The Vault Blog | Articles & Insights';
+
+  const description = matchedCat
+    ? `Read actionable ${matchedCat.name} articles, strategies, and guides on ${seo.siteName}.`
+    : 'In-depth articles and expert perspectives covering Education, Wealth, Health, and Relationships.';
+
+  const slug = matchedCat && !searchQuery ? `/blog?category=${matchedCat.slug}` : '/blog';
+
+  return generateSEOMetadata({
+    title,
+    description,
+    slug,
+    noIndex: Boolean(searchQuery),
+    follow: true,
+    keywords: [
+      matchedCat ? `${matchedCat.name} blog` : 'self improvement blog',
+      'education',
+      'wealth',
+      'health',
+      'relationships',
+      seo.siteName,
+    ],
+    siteSettings: seo,
+  });
 }
 
 export default async function BlogPage({ searchParams }: PageProps) {
@@ -32,16 +71,31 @@ export default async function BlogPage({ searchParams }: PageProps) {
       const query = searchQuery.toLowerCase();
       const matchTitle = post.title.toLowerCase().includes(query);
       const matchDesc = post.shortDescription.toLowerCase().includes(query);
+      const matchContent = post.content.toLowerCase().includes(query);
       const matchAuthor = post.author.toLowerCase().includes(query);
-      if (!matchTitle && !matchDesc && !matchAuthor) {
+      const matchCategory = post.category?.name?.toLowerCase().includes(query);
+      if (!matchTitle && !matchDesc && !matchContent && !matchAuthor && !matchCategory) {
         return false;
       }
     }
     return true;
   });
 
+  const itemListSchema = generateItemListSchema(
+    filteredPosts.map((post) => ({
+      name: post.title,
+      url: `/blog/${post.slug}`,
+      image: post.coverImage,
+    })),
+    'Learn Vault Blog Articles'
+  );
+
   return (
     <div className="w-full bg-[#FCFBF9] text-zinc-900 min-h-screen py-12 px-4 sm:px-6 lg:px-8">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(itemListSchema) }}
+      />
       <div className="mx-auto max-w-7xl space-y-8">
         
         {/* Navigation Breadcrumbs */}

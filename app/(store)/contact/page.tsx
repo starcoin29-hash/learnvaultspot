@@ -1,10 +1,23 @@
 import React from 'react';
+import { Metadata } from 'next';
 import { getWebsiteSetting } from '../../../actions/settings';
 import { Badge } from '../../../components/Badge';
 import { Breadcrumbs } from '../../../components/Breadcrumbs';
+import { generateSEOMetadata, getSiteSeoSettings } from '../../../lib/seo';
 import { Mail, Phone, MapPin } from 'lucide-react';
 
 export const dynamic = 'force-dynamic';
+
+export async function generateMetadata(): Promise<Metadata> {
+  const seo = await getSiteSeoSettings();
+  return generateSEOMetadata({
+    title: 'Contact Us',
+    description:
+      'Get in touch with Learn Vault Spot for ebook purchase support, download inquiries, or editorial collaborations.',
+    slug: '/contact',
+    siteSettings: seo,
+  });
+}
 
 interface Props {
   searchParams: Promise<{ success?: string }>;

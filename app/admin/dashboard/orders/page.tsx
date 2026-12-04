@@ -3,7 +3,8 @@ import { getAdminOrders } from '../../../../actions/settings';
 import { Card, CardHeader, CardTitle, CardContent } from '../../../../components/ui/Card';
 import { Badge } from '../../../../components/Badge';
 import { formatNumericDate } from '../../../../utils/date';
-import { ShoppingBag } from 'lucide-react';
+import { formatCurrency } from '../../../../lib/utils';
+import { ShoppingCart } from 'lucide-react';
 
 export const dynamic = 'force-dynamic';
 
@@ -56,7 +57,7 @@ export default async function AdminOrdersPage() {
                         {order.book?.title || 'Deleted Book'}
                       </td>
                       <td className="p-4 font-bold text-zinc-900 dark:text-zinc-50">
-                        ₦{parseFloat(order.amount).toLocaleString()}
+                        {formatCurrency(order.amount, order.currency || 'USD')}
                       </td>
                       <td className="p-4 text-[10px] font-mono text-zinc-400">
                         {order.paymentReference}
@@ -94,6 +95,3 @@ export default async function AdminOrdersPage() {
     </div>
   );
 }
-
-// Add local mock ShoppingCart import reference if not exported from lucide
-import { ShoppingCart } from 'lucide-react';

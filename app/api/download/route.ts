@@ -2,12 +2,51 @@ import { NextRequest, NextResponse } from 'next/server';
 import { db } from '../../../lib/db';
 import { orders } from '../../../db/schema';
 import { eq } from 'drizzle-orm';
-import { supabaseAdmin } from '../../../lib/supabase';
+import { getFromR2, getPrivateBucketName, isR2Configured } from '../../../lib/r2';
+import { isSupabaseStorageConfigured, supabaseAdmin } from '../../../lib/supabase';
 import { watermarkPdf } from '../../../lib/pdf';
 import slugify from 'slugify';
 import { formatDate } from '../../../utils/date';
 
 export const dynamic = 'force-dynamic';
+
+async function fetchRawPdfBuffer(pdfFilePath: string): Promise<Buffer | null> {
+  if (isR2Configured()) {
+    try {
+      const { buffer } = await getFromR2({
+        bucket: getPrivateBucketName(),
+        key: pdfFilePath,
+      });
+      return buffer;
+    } catch (r2Error: unknown) {
+      const errName = (r2Error as { name?: string })?.name;
+      const statusCode = (r2Error as { $metadata?: { httpStatusCode?: number } })?.$metadata?.httpStatusCode;
+      const isNotFound = errName === 'NoSuchKey' || statusCode === 404;
+
+      if (!isNotFound || !isSupabaseStorageConfigured) {
+        console.error(`Cloudflare R2 download error for key ${pdfFilePath}:`, r2Error);
+        return null;
+      }
+      console.warn(`Key ${pdfFilePath} not found in R2; attempting legacy Supabase Storage fallback.`);
+    }
+  }
+
+  if (isSupabaseStorageConfigured) {
+    const { data: fileData, error: downloadError } = await supabaseAdmin.storage
+      .from('books-private')
+      .download(pdfFilePath);
+
+    if (downloadError || !fileData) {
+      console.error(`Legacy Supabase Storage download error for path ${pdfFilePath}:`, downloadError);
+      return null;
+    }
+
+    const arrayBuffer = await fileData.arrayBuffer();
+    return Buffer.from(arrayBuffer);
+  }
+
+  return null;
+}
 
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
@@ -35,21 +74,13 @@ export async function GET(request: NextRequest) {
       return new NextResponse('Book file not found.', { status: 404 });
     }
 
-    // 2. Fetch the raw PDF from the private Supabase Storage bucket
-    const { data: fileData, error: downloadError } = await supabaseAdmin.storage
-      .from('books-private')
-      .download(book.pdfFilePath);
-
-    if (downloadError || !fileData) {
-      console.error(`Supabase Storage download error for path ${book.pdfFilePath}:`, downloadError);
+    // 2. Fetch the raw PDF from Cloudflare R2 (with optional read-only legacy fallback)
+    const rawPdfBuffer = await fetchRawPdfBuffer(book.pdfFilePath);
+    if (!rawPdfBuffer) {
       return new NextResponse('Unable to retrieve file from storage.', { status: 500 });
     }
 
-    // 3. Convert Blob to Buffer
-    const arrayBuffer = await fileData.arrayBuffer();
-    const rawPdfBuffer = Buffer.from(arrayBuffer);
-
-    // 4. Inject Watermark
+    // 3. Inject Watermark
     console.log(`Injecting watermark for Order #${order.id} (Customer: ${order.customerEmail})`);
     const watermarkedBuffer = await watermarkPdf(rawPdfBuffer, {
       name: order.customerName,
@@ -58,17 +89,20 @@ export async function GET(request: NextRequest) {
       date: formatDate(order.createdAt),
     });
 
-    // 5. Increment download count in the database
-    await db.update(orders).set({
-      downloadCount: order.downloadCount + 1,
-      updatedAt: new Date(),
-    }).where(eq(orders.id, order.id));
+    // 4. Increment download count in the database
+    await db
+      .update(orders)
+      .set({
+        downloadCount: order.downloadCount + 1,
+        updatedAt: new Date(),
+      })
+      .where(eq(orders.id, order.id));
 
-    // 6. Generate a clean attachment filename
+    // 5. Generate a clean attachment filename
     const safeTitle = slugify(book.title, { lower: true, strict: true }) || 'book';
     const filename = `${safeTitle}-learn-vault.pdf`;
 
-    // 7. Stream the watermarked file back as an attachment
+    // 6. Stream the watermarked file back as an attachment
     return new NextResponse(new Uint8Array(watermarkedBuffer), {
       status: 200,
       headers: {

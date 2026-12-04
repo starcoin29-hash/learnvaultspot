@@ -4,6 +4,7 @@ import { db } from '../../../../lib/db';
 import { orders } from '../../../../db/schema';
 import { getBookById } from '../../../../actions/books';
 import { initializeFlutterwavePayment } from '../../../../lib/flutterwave';
+import { getSiteUrl } from '../../../../lib/utils';
 import { v4 as uuidv4 } from 'uuid';
 
 const checkoutSchema = z.object({
@@ -32,19 +33,27 @@ export async function POST(request: NextRequest) {
     }
 
     // 3. Compute final price (use discount price if present)
-    const finalPrice = book.discountPrice ? parseFloat(book.discountPrice) : parseFloat(book.price);
-    
+    const finalPrice = Number(
+      (book.discountPrice ? parseFloat(book.discountPrice) : parseFloat(book.price)).toFixed(2)
+    );
+
+    if (!Number.isFinite(finalPrice) || finalPrice <= 0) {
+      return NextResponse.json({ error: 'Invalid book price configuration' }, { status: 400 });
+    }
+
     // 4. Generate transaction references
     const txRef = `LV-REF-${Date.now()}-${uuidv4().substring(0, 8)}`;
-    const redirectUrl = `${process.env.NEXT_PUBLIC_APP_URL}/api/checkout/callback`;
+    const origin = request.nextUrl.origin;
+    const baseUrl = origin.includes('localhost') || origin.includes('127.0.0.1') ? origin : getSiteUrl();
+    const redirectUrl = `${baseUrl}/api/checkout/callback`;
 
     // 5. Create pending order record in database
     await db.insert(orders).values({
       bookId: book.id,
       customerEmail: email.trim().toLowerCase(),
       customerName: name.trim(),
-      amount: finalPrice.toString(),
-      currency: 'NGN', // Default currency
+      amount: finalPrice.toFixed(2),
+      currency: 'USD',
       status: 'pending',
       paymentReference: txRef,
     });
@@ -53,7 +62,7 @@ export async function POST(request: NextRequest) {
     const checkoutLink = await initializeFlutterwavePayment({
       txRef,
       amount: finalPrice,
-      currency: 'NGN',
+      currency: 'USD',
       email: email.trim().toLowerCase(),
       name: name.trim(),
       bookTitle: book.title,

@@ -1,8 +1,20 @@
 import React from 'react';
+import { Metadata } from 'next';
 import { Badge } from '../../../components/Badge';
 import { Breadcrumbs } from '../../../components/Breadcrumbs';
+import { generateSEOMetadata, getSiteSeoSettings } from '../../../lib/seo';
 
 export const dynamic = 'force-dynamic';
+
+export async function generateMetadata(): Promise<Metadata> {
+  const seo = await getSiteSeoSettings();
+  return generateSEOMetadata({
+    title: 'Terms & Conditions',
+    description: 'Read the Terms & Conditions and digital ebook licensing terms for Learn Vault Spot.',
+    slug: '/terms',
+    siteSettings: seo,
+  });
+}
 
 export default function TermsPage() {
   return (

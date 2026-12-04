@@ -3,8 +3,8 @@ import { getDashboardOverview } from '../../../actions/settings';
 import { Card, CardHeader, CardTitle, CardContent } from '../../../components/ui/Card';
 import { Badge } from '../../../components/Badge';
 import { formatNumericDate } from '../../../utils/date';
-import { DollarSign, ShoppingCart, Download, CircleDot, BookOpen } from 'lucide-react';
-import Link from 'next/link';
+import { formatCurrency } from '../../../lib/utils';
+import { DollarSign, ShoppingCart, Download, CircleDot } from 'lucide-react';
 
 export const dynamic = 'force-dynamic';
 
@@ -31,9 +31,9 @@ export default async function AdminDashboardPage() {
           </CardHeader>
           <CardContent className="pt-2">
             <div className="text-2xl font-extrabold text-zinc-900 dark:text-zinc-50">
-              ₦{parseFloat(analytics.totalRevenue).toLocaleString()}
+              {formatCurrency(analytics.totalRevenue)}
             </div>
-            <p className="text-[10px] text-zinc-400 mt-0.5">Aggregated payments confirmed via Flutterwave.</p>
+            <p className="text-[10px] text-zinc-400 mt-0.5">Aggregated USD payments confirmed via Flutterwave.</p>
           </CardContent>
         </Card>
 
@@ -87,7 +87,7 @@ export default async function AdminDashboardPage() {
                   <tr className="border-b border-zinc-100 bg-zinc-50 text-zinc-400 dark:border-zinc-800 dark:bg-zinc-900 font-semibold">
                     <th className="p-4">Customer</th>
                     <th className="p-4">Ebook Purchased</th>
-                    <th className="p-4">Paid (NGN)</th>
+                    <th className="p-4">Paid (USD)</th>
                     <th className="p-4">TxRef</th>
                     <th className="p-4">Status</th>
                     <th className="p-4">Downloads</th>
@@ -105,7 +105,7 @@ export default async function AdminDashboardPage() {
                         {order.book?.title || 'N/A'}
                       </td>
                       <td className="p-4 font-bold text-zinc-900 dark:text-zinc-50">
-                        ₦{parseFloat(order.amount).toLocaleString()}
+                        {formatCurrency(order.amount, order.currency || 'USD')}
                       </td>
                       <td className="p-4 text-[10px] font-mono text-zinc-400">
                         {order.paymentReference}
