@@ -8,9 +8,12 @@ import bcrypt from 'bcryptjs';
 import { SignJWT, jwtVerify } from 'jose';
 import { loginSchema, LoginInput } from '../schemas/auth';
 
-const JWT_SECRET = new TextEncoder().encode(
-  process.env.JWT_SECRET || 'local-development-secret-for-jwt-signing'
-);
+function getJwtSecret(): Uint8Array {
+  const secret =
+    process.env.JWT_SECRET?.replace(/^['"]|['"]$/g, '').trim() ||
+    'local-development-secret-for-jwt-signing';
+  return new TextEncoder().encode(secret);
+}
 
 /**
  * Log in the administrator and issue a secure HttpOnly JWT session cookie.
@@ -45,7 +48,7 @@ export async function loginAdmin(data: LoginInput) {
       .setProtectedHeader({ alg: 'HS256' })
       .setIssuedAt()
       .setExpirationTime('12h') // 12-hour session
-      .sign(JWT_SECRET);
+      .sign(getJwtSecret());
 
     // 5. Set Cookie (await cookies() for Next.js 15)
     const cookieStore = await cookies();
@@ -87,7 +90,7 @@ export async function checkAdminSession(): Promise<boolean> {
     const token = cookieStore.get('admin_token')?.value;
     if (!token) return false;
 
-    await jwtVerify(token, JWT_SECRET);
+    await jwtVerify(token, getJwtSecret());
     return true;
   } catch (error) {
     return false;

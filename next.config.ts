@@ -52,6 +52,9 @@ const nextConfig: NextConfig = {
     ignoreDuringBuilds: true,
   },
   images: {
+    // Serve R2 and static images directly without requiring Sharp or a Cloudflare Images binding;
+    // works identically on Cloudflare Workers and Vercel.
+    unoptimized: true,
     remotePatterns: getR2RemotePatterns(),
   },
 };

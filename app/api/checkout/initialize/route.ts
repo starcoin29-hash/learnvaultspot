@@ -44,7 +44,12 @@ export async function POST(request: NextRequest) {
     // 4. Generate transaction references
     const txRef = `LV-REF-${Date.now()}-${uuidv4().substring(0, 8)}`;
     const origin = request.nextUrl.origin;
-    const baseUrl = origin.includes('localhost') || origin.includes('127.0.0.1') ? origin : getSiteUrl();
+    const baseUrl =
+      origin.includes('localhost') ||
+      origin.includes('127.0.0.1') ||
+      origin.endsWith('.workers.dev')
+        ? origin
+        : getSiteUrl();
     const redirectUrl = `${baseUrl}/api/checkout/callback`;
 
     // 5. Create pending order record in database

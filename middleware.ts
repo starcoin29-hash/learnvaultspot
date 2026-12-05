@@ -2,10 +2,13 @@ import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 import { jwtVerify } from 'jose';
 
-// Secret key encoded as Uint8Array for jose
-const JWT_SECRET = new TextEncoder().encode(
-  process.env.JWT_SECRET || 'local-development-secret-for-jwt-signing'
-);
+// Resolve secret dynamically per request so Cloudflare Worker secrets populated at runtime are used
+function getJwtSecret(): Uint8Array {
+  const secret =
+    process.env.JWT_SECRET?.replace(/^['"]|['"]$/g, '').trim() ||
+    'local-development-secret-for-jwt-signing';
+  return new TextEncoder().encode(secret);
+}
 
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
@@ -22,7 +25,7 @@ export async function middleware(request: NextRequest) {
 
     try {
       // Verify the JWT with jose
-      await jwtVerify(token, JWT_SECRET);
+      await jwtVerify(token, getJwtSecret());
       return NextResponse.next();
     } catch (error) {
       console.error('Admin middleware authentication failed:', error);

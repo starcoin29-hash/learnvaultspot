@@ -3,7 +3,7 @@ import { db } from '../../../lib/db';
 import { orders } from '../../../db/schema';
 import { eq } from 'drizzle-orm';
 import { getFromR2, getPrivateBucketName, isR2Configured } from '../../../lib/r2';
-import { isSupabaseStorageConfigured, supabaseAdmin } from '../../../lib/supabase';
+import { getSupabaseAdmin, isSupabaseStorageConfigured } from '../../../lib/supabase';
 import { watermarkPdf } from '../../../lib/pdf';
 import slugify from 'slugify';
 import { formatDate } from '../../../utils/date';
@@ -23,7 +23,7 @@ async function fetchRawPdfBuffer(pdfFilePath: string): Promise<Buffer | null> {
       const statusCode = (r2Error as { $metadata?: { httpStatusCode?: number } })?.$metadata?.httpStatusCode;
       const isNotFound = errName === 'NoSuchKey' || statusCode === 404;
 
-      if (!isNotFound || !isSupabaseStorageConfigured) {
+      if (!isNotFound || !isSupabaseStorageConfigured()) {
         console.error(`Cloudflare R2 download error for key ${pdfFilePath}:`, r2Error);
         return null;
       }
@@ -31,8 +31,8 @@ async function fetchRawPdfBuffer(pdfFilePath: string): Promise<Buffer | null> {
     }
   }
 
-  if (isSupabaseStorageConfigured) {
-    const { data: fileData, error: downloadError } = await supabaseAdmin.storage
+  if (isSupabaseStorageConfigured()) {
+    const { data: fileData, error: downloadError } = await getSupabaseAdmin().storage
       .from('books-private')
       .download(pdfFilePath);
 

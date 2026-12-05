@@ -1,0 +1,48 @@
+# Copy this file to .dev.vars for local Cloudflare Workers preview (`npm run preview`).
+# Never commit .dev.vars or real secret values to Git.
+# Note: NODE_ENV is managed automatically by Next.js / OpenNext.
+
+# --- Database (Supabase Transaction Pooler URL, port 6543) ---
+DATABASE_URL=""
+
+# --- Authentication ---
+JWT_SECRET=""
+
+# --- App & SEO ---
+NEXT_PUBLIC_APP_URL=""
+NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION=""
+
+# --- Flutterwave Payments ---
+FLUTTERWAVE_SECRET_KEY=""
+FLUTTERWAVE_WEBHOOK_HASH=""
+
+# --- Cloudflare R2 Storage ---
+R2_ACCOUNT_ID=""
+# Optional alias for R2_ACCOUNT_ID
+CLOUDFLARE_ACCOUNT_ID=""
+# Optional custom S3 endpoint override (derived from R2_ACCOUNT_ID if omitted)
+R2_ENDPOINT=""
+R2_ACCESS_KEY_ID=""
+# Optional alias for R2_ACCESS_KEY_ID
+CLOUDFLARE_R2_ACCESS_KEY_ID=""
+R2_SECRET_ACCESS_KEY=""
+# Optional alias for R2_SECRET_ACCESS_KEY
+CLOUDFLARE_R2_SECRET_ACCESS_KEY=""
+R2_BUCKET_NAME=""
+# Optional bucket overrides (default to R2_BUCKET_NAME)
+R2_PUBLIC_BUCKET_NAME=""
+R2_PRIVATE_BUCKET_NAME=""
+# Public R2 domain (r2.dev or custom media domain, no trailing slash)
+R2_PUBLIC_URL=""
+# Optional alias for R2_PUBLIC_URL
+NEXT_PUBLIC_R2_PUBLIC_URL=""
+
+# --- Optional Legacy Supabase Storage Fallback (only for unmigrated PDFs) ---
+NEXT_PUBLIC_SUPABASE_URL=""
+# Legacy Phase 1 var (no longer read at runtime after Phase 3 cleanup)
+NEXT_PUBLIC_SUPABASE_ANON_KEY=""
+SUPABASE_SERVICE_ROLE_KEY=""
+
+# --- Local CLI Seed Only (`npm run db:seed`, not used by Worker runtime) ---
+ADMIN_USERNAME=""
+ADMIN_DEFAULT_PASSWORD=""

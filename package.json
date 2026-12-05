@@ -6,6 +6,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
+    "preview": "opennextjs-cloudflare build && opennextjs-cloudflare preview",
+    "deploy": "opennextjs-cloudflare build && opennextjs-cloudflare deploy",
     "lint": "eslint",
     "db:generate": "drizzle-kit generate",
     "db:push": "drizzle-kit push",
@@ -15,6 +17,7 @@
     "@aws-sdk/client-s3": "^3.1184.0",
     "@aws-sdk/s3-request-presigner": "^3.1184.0",
     "@hookform/resolvers": "^4.1.0",
+    "@opennextjs/cloudflare": "^1.20.20",
     "@supabase/supabase-js": "^2.48.0",
     "@tanstack/react-query": "^5.66.0",
     "bcryptjs": "^2.4.3",
@@ -33,7 +36,6 @@
     "react-hook-form": "^7.54.2",
     "react-markdown": "^9.0.3",
     "remark-gfm": "^4.0.0",
-    "sharp": "^0.33.5",
     "slugify": "^1.6.6",
     "tailwind-merge": "^3.0.1",
     "uuid": "^11.0.5",
@@ -52,6 +54,7 @@
     "eslint-config-next": "^15.1.7",
     "tailwindcss": "^4.0.0",
     "tsx": "^4.19.2",
-    "typescript": "^5.7.3"
+    "typescript": "^5.7.3",
+    "wrangler": "^4.171.0"
   }
 }

@@ -1,8 +1,13 @@
-import { drizzle } from 'drizzle-orm/postgres-js';
+import { drizzle, type PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 import postgres from 'postgres';
 import * as schema from '../db/schema';
 
+export type Database = PostgresJsDatabase<typeof schema>;
+
 const FALLBACK_DB_URL = 'postgresql://postgres:postgres@localhost:5432/postgres';
+const CLOUDFLARE_CONTEXT_SYMBOL = Symbol.for('__cloudflare-context__');
+
+let warnedDirectSupabaseUrl = false;
 
 function decodeURIComponentSafe(value: string): string {
   try {
@@ -38,28 +43,102 @@ function getSafeConnectionString(): string {
   }
 }
 
-function createPostgresClient(): postgres.Sql {
-  const connectionString = getSafeConnectionString();
+function warnIfNotSupabasePooler(connectionString: string): void {
+  if (warnedDirectSupabaseUrl) return;
   try {
-    return postgres(connectionString, { prepare: false });
+    const parsed = new URL(connectionString);
+    const isSupabaseDirectHost =
+      parsed.hostname.endsWith('.supabase.co') ||
+      parsed.hostname.endsWith('.supabase.com');
+    const isPoolerHost = parsed.hostname.includes('pooler.');
+    const port = parsed.port || '5432';
+
+    if (isSupabaseDirectHost && !isPoolerHost && port === '5432') {
+      warnedDirectSupabaseUrl = true;
+      console.warn(
+        'DATABASE_URL appears to use a direct Supabase PostgreSQL connection (:5432). For Cloudflare Workers, use the Supabase Transaction Pooler URL (port 6543, pooler.supabase.com).'
+      );
+    }
+  } catch {
+    // Ignore parse errors; getSafeConnectionString handles fallbacks
+  }
+}
+
+function createDrizzleInstance(isWorkers: boolean): Database {
+  const connectionString = getSafeConnectionString();
+  warnIfNotSupabasePooler(connectionString);
+
+  const options: postgres.Options<Record<string, postgres.PostgresType>> = isWorkers
+    ? {
+        // Disable prepared statements for Supabase Transaction Pooler / PgBouncer
+        prepare: false,
+        // Keep Worker sockets strictly short-lived and bounded per request
+        max: 3,
+        idle_timeout: 2,
+        max_lifetime: 30,
+        connect_timeout: 10,
+      }
+    : {
+        prepare: false,
+        max: process.env.NODE_ENV === 'production' ? 3 : 5,
+        idle_timeout: 20,
+      };
+
+  try {
+    const client = postgres(connectionString, options);
+    return drizzle(client, { schema });
   } catch (error) {
     console.error('Failed to initialize postgres client with DATABASE_URL; using fallback:', error);
-    return postgres(FALLBACK_DB_URL, { prepare: false });
+    const fallbackClient = postgres(FALLBACK_DB_URL, options);
+    return drizzle(fallbackClient, { schema });
   }
 }
 
-// For serverless environments, we reuse a single connection client
-let client: postgres.Sql;
-
-if (process.env.NODE_ENV === 'production') {
-  client = createPostgresClient();
-} else {
-  // Prevent hot-reloading from creating multiple connection pools
-  if (!(global as any).postgresClient) {
-    (global as any).postgresClient = createPostgresClient();
-  }
-  client = (global as any).postgresClient;
+function isCloudflareWorkersRuntime(): boolean {
+  return typeof navigator !== 'undefined' && navigator.userAgent === 'Cloudflare-Workers';
 }
 
-export const db = drizzle(client, { schema });
+// Per-request cache inside Cloudflare Workers (keyed by OpenNext's per-request ExecutionContext)
+const workerRequestDbCache = new WeakMap<object, Database>();
+let nodeDbInstance: Database | undefined;
+
+function getDb(): Database {
+  if (isCloudflareWorkersRuntime()) {
+    const cfContext = (globalThis as Record<symbol, unknown>)[CLOUDFLARE_CONTEXT_SYMBOL] as
+      | { ctx?: object }
+      | undefined;
+
+    if (cfContext?.ctx && typeof cfContext.ctx === 'object') {
+      const existing = workerRequestDbCache.get(cfContext.ctx);
+      if (existing) {
+        return existing;
+      }
+      const created = createDrizzleInstance(true);
+      workerRequestDbCache.set(cfContext.ctx, created);
+      return created;
+    }
+
+    // Fallback outside request ALS: never store TCP sockets globally across Worker requests
+    return createDrizzleInstance(true);
+  }
+
+  // Node.js runtime (local `next dev`, `next build`, or Vercel serverless)
+  if (process.env.NODE_ENV === 'production') {
+    nodeDbInstance ??= createDrizzleInstance(false);
+    return nodeDbInstance;
+  }
+
+  const globalForDb = globalThis as { drizzleDb?: Database };
+  globalForDb.drizzleDb ??= createDrizzleInstance(false);
+  return globalForDb.drizzleDb;
+}
+
+export const db: Database = new Proxy({} as Database, {
+  get(_target, prop) {
+    const instance = getDb();
+    const value = Reflect.get(instance, prop, instance);
+    return typeof value === 'function' ? value.bind(instance) : value;
+  },
+});
+
 export * as schema from '../db/schema';

@@ -46,7 +46,13 @@ interface FlutterwaveVerifyResponse {
   };
 }
 
-const FLUTTERWAVE_SECRET_KEY = process.env.FLUTTERWAVE_SECRET_KEY || '';
+function getFlutterwaveSecretKey(): string {
+  const key = (process.env.FLUTTERWAVE_SECRET_KEY || '').replace(/^['"]|['"]$/g, '').trim();
+  if (!key) {
+    throw new Error('FLUTTERWAVE_SECRET_KEY environment variable is not configured.');
+  }
+  return key;
+}
 
 /**
  * Initializes a payment link with Flutterwave Standard Checkout API.
@@ -55,12 +61,13 @@ const FLUTTERWAVE_SECRET_KEY = process.env.FLUTTERWAVE_SECRET_KEY || '';
 export async function initializeFlutterwavePayment(details: PaymentDetails): Promise<string> {
   const currency = details.currency || 'USD';
   const siteUrl = getSiteUrl();
+  const secretKey = getFlutterwaveSecretKey();
   
   try {
     const response = await fetch('https://api.flutterwave.com/v3/payments', {
       method: 'POST',
       headers: {
-        Authorization: `Bearer ${FLUTTERWAVE_SECRET_KEY}`,
+        Authorization: `Bearer ${secretKey}`,
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({
@@ -101,11 +108,12 @@ export async function initializeFlutterwavePayment(details: PaymentDetails): Pro
  * Verifies a transaction on Flutterwave using the transaction ID.
  */
 export async function verifyFlutterwaveTransaction(transactionId: string): Promise<FlutterwaveVerifyResponse['data']> {
+  const secretKey = getFlutterwaveSecretKey();
   try {
     const response = await fetch(`https://api.flutterwave.com/v3/transactions/${transactionId}/verify`, {
       method: 'GET',
       headers: {
-        Authorization: `Bearer ${FLUTTERWAVE_SECRET_KEY}`,
+        Authorization: `Bearer ${secretKey}`,
         'Content-Type': 'application/json',
       },
     });

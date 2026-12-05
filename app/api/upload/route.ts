@@ -65,8 +65,13 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ path: key });
     }
 
-    // Optimize images to WebP and store in Cloudflare R2 public bucket/prefix
-    const { buffer: optimizedBuffer, mimeType, extension } = await optimizeImage(originalBuffer);
+    // Inspect image format (Workers-compatible) and store in Cloudflare R2 public bucket/prefix
+    const { buffer: optimizedBuffer, mimeType, extension } = await optimizeImage(
+      originalBuffer,
+      1200,
+      80,
+      file.type
+    );
     const safeName = sanitizeFileBase(fileName);
     const key = `images/${Date.now()}-${safeName}.${extension}`;
 
